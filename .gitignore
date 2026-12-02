@@ -1,0 +1,7 @@
+build/
+build-*/
+*.user
+budgy_data.txt
+budgy_data.txt.tmp
+budgy_data.txt.damaged
+.DS_Store
