@@ -1,5 +1,6 @@
 #include "FileStorage.h"
 
+#include <cstdio>
 #include <fstream>
 #include <iomanip>
 #include <string>
@@ -10,10 +11,16 @@ bool FileStorage::saveToFile(
     const BudgetManager& manager
 ) const
 {
-    std::ofstream outFile(filename);
+    lastError.clear();
+
+    // Write to a temporary file first. If something goes wrong halfway, the
+    // previous save is still safe in the real file.
+    const std::string tempFilename = filename + ".tmp";
+    std::ofstream outFile(tempFilename);
 
     if (!outFile)
     {
+        lastError = "Could not open " + tempFilename + " for writing.";
         return false;
     }
 
@@ -41,7 +48,26 @@ bool FileStorage::saveToFile(
                 << std::quoted(transaction.getDate()) << '\n';
     }
 
-    return static_cast<bool>(outFile);
+    outFile.close();
+
+    if (!outFile)
+    {
+        lastError = "Writing " + tempFilename + " failed (is the disk full?).";
+        std::remove(tempFilename.c_str());
+        return false;
+    }
+
+    // Replace the old file with the new one. std::rename cannot replace an
+    // existing file on every system, so remove the old one first.
+    std::remove(filename.c_str());
+
+    if (std::rename(tempFilename.c_str(), filename.c_str()) != 0)
+    {
+        lastError = "Could not replace " + filename + " with the new save.";
+        return false;
+    }
+
+    return true;
 }
 
 bool FileStorage::loadFromFile(
@@ -49,10 +75,12 @@ bool FileStorage::loadFromFile(
     BudgetManager& manager
 ) const
 {
+    lastError.clear();
     std::ifstream inFile(filename);
 
     if (!inFile)
     {
+        lastError = "Could not open " + filename + ".";
         return false;
     }
 
@@ -63,9 +91,15 @@ bool FileStorage::loadFromFile(
 
     if (!(inFile >> fileLabel >> fileVersion) ||
         fileLabel != "BUDGY" ||
-        fileVersion != 1 ||
-        !(inFile >> loadedStartingBalanceCents >> budgetCount))
+        fileVersion != 1)
     {
+        lastError = "The file is not a Budgy version 1 save file.";
+        return false;
+    }
+
+    if (!(inFile >> loadedStartingBalanceCents >> budgetCount))
+    {
+        lastError = "The starting balance or budget count is missing.";
         return false;
     }
 
@@ -76,8 +110,10 @@ bool FileStorage::loadFromFile(
         std::string category;
         long long limitCents;
 
-        if (!(inFile >> std::quoted(category) >> limitCents) || limitCents < 0)
+        if (!(inFile >> std::quoted(category) >> limitCents) ||
+            category.empty() || limitCents <= 0)
         {
+            lastError = "Budget number " + std::to_string(i + 1) + " is damaged.";
             return false;
         }
 
@@ -88,6 +124,7 @@ bool FileStorage::loadFromFile(
 
     if (!(inFile >> transactionCount))
     {
+        lastError = "The transaction count is missing.";
         return false;
     }
 
@@ -106,9 +143,9 @@ bool FileStorage::loadFromFile(
                      >> std::quoted(description)
                      >> std::quoted(category)
                      >> std::quoted(date)) ||
-            (typeNumber != 0 && typeNumber != 1) ||
-            amountCents < 0)
+            (typeNumber != 0 && typeNumber != 1))
         {
+            lastError = "Transaction number " + std::to_string(i + 1) + " is damaged.";
             return false;
         }
 
@@ -116,11 +153,21 @@ bool FileStorage::loadFromFile(
             (typeNumber == 0) ? TransactionType::Income
                               : TransactionType::Expense;
 
-        loadedTransactions.emplace_back(
-            type, amountCents, description, category, date
-        );
+        Transaction transaction(type, amountCents, description, category, date);
+
+        // Same rules as typing a new transaction: positive amount,
+        // a description and category, and a real YYYY-MM-DD date.
+        if (!transaction.isValid())
+        {
+            lastError = "Transaction number " + std::to_string(i + 1) +
+                        " has an invalid amount, date, or missing text.";
+            return false;
+        }
+
+        loadedTransactions.push_back(transaction);
     }
 
+    // Only change the manager after the whole file has been checked.
     manager.loadData(
         loadedStartingBalanceCents,
         loadedTransactions,
@@ -128,4 +175,15 @@ bool FileStorage::loadFromFile(
     );
 
     return true;
+}
+
+bool FileStorage::fileExists(const std::string& filename) const
+{
+    std::ifstream inFile(filename);
+    return static_cast<bool>(inFile);
+}
+
+const std::string& FileStorage::getLastError() const
+{
+    return lastError;
 }

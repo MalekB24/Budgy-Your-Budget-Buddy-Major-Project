@@ -51,7 +51,9 @@ int main()
         }
         else
         {
-            std::cout << "Could not load saved data. Starting a new budget.\n";
+            std::cout << "Could not load saved data: "
+                      << fileStorage.getLastError()
+                      << "\nStarting a new budget.\n";
         }
     }
 
@@ -85,7 +87,17 @@ int main()
                   << "6. Exit\n"
                   << "Choose an option: ";
 
-        std::cin >> choice;
+        if (!(std::cin >> choice))
+        {
+            // Typing letters puts cin into a failed state; clear it so the
+            // menu does not loop forever.
+            if (std::cin.eof())
+            {
+                break;
+            }
+            std::cin.clear();
+            choice = 0;
+        }
         std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
         if (choice == 1 || choice == 2)
@@ -119,7 +131,15 @@ int main()
                 date
             );
 
-            manager.addTransaction(transaction);
+            // addTransaction now checks the amount, text, and date.
+            if (!manager.addTransaction(transaction))
+            {
+                std::cout << "Not saved: the amount must be more than $0, the "
+                          << "description and category cannot be empty, and the "
+                          << "date must be a real YYYY-MM-DD date.\n";
+                continue;
+            }
+
             if (type == TransactionType::Expense){
                 std::string transactionMonth = date.substr(0, 7);
 
@@ -165,9 +185,16 @@ int main()
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
             Budget budget(category, std::llround(limitDollars * 100));
-            manager.addBudget(budget);
 
-            std::cout << "Monthly budget saved for " << category << ".\n";
+            // addBudget now updates an existing category instead of adding a duplicate.
+            if (manager.addBudget(budget))
+            {
+                std::cout << "Monthly budget saved for " << category << ".\n";
+            }
+            else
+            {
+                std::cout << "Not saved: enter a category and a limit above $0.\n";
+            }
         }
         else if (choice == 5)
         {
@@ -226,7 +253,8 @@ int main()
     }
     else
     {
-        std::cout << "Error: Budgy data could not be saved.\n";
+        std::cout << "Error: Budgy data could not be saved. "
+                  << fileStorage.getLastError() << '\n';
     }
     return 0;
 }

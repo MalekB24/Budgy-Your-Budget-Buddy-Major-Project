@@ -1,4 +1,5 @@
 #include "Transaction.h"
+#include "Validation.h"
 
 Transaction::Transaction(TransactionType transactionType,
                          long long amountCents,
@@ -36,4 +37,12 @@ const std::string& Transaction::getCategory() const
 const std::string& Transaction::getDate() const
 {
     return date;
+}
+
+bool Transaction::isValid() const
+{
+    return amountCents > 0 &&
+           !Validation::trim(description).empty() &&
+           !Validation::trim(category).empty() &&
+           Validation::isValidDate(date);
 }

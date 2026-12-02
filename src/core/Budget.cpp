@@ -16,6 +16,11 @@ long long Budget::getMonthlyLimitCents() const
     return monthlyLimitCents;
 }
 
+void Budget::setMonthlyLimitCents(long long newLimitCents)
+{
+    monthlyLimitCents = newLimitCents;
+}
+
 bool Budget::hasReachedLimit(long long monthlySpentCents) const
 {
     return monthlySpentCents >= monthlyLimitCents;

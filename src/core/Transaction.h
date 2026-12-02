@@ -32,5 +32,10 @@ public:
     const std::string& getDescription() const;
     const std::string& getCategory() const;
     const std::string& getDate() const;
+
+    // Checks the business rules for a transaction: the amount must be more
+    // than zero, the description and category cannot be empty, and the date
+    // must be a real YYYY-MM-DD date.
+    bool isValid() const;
 };
 #endif
