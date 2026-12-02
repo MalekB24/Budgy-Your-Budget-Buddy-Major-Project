@@ -1,46 +1,155 @@
 # Budgy – Your Budget Buddy
 
 Budgy is a personal budgeting app for phones first, with a desktop layout too.
-It is our CIS 25 C++ major project: the budgeting rules are plain C++ classes,
-and the screens are built with Qt 6 Quick (QML).
+It is our CIS 25 C++ major project. **The budgeting rules are plain C++ classes**
+(`Transaction`, `Budget`, `BudgetManager`, `AlertSystem`, `FileStorage`), and the
+same C++ code runs in three places:
+
+| Front end | Where it runs | How it uses the C++ |
+|---|---|---|
+| **Web app (PWA)** in `web/` | iPhone Safari (Add to Home Screen), any desktop browser | C++ core compiled to **WebAssembly** with Emscripten |
+| Console program | Terminal | Linked directly |
+| Qt Quick app | Desktop (Linux/Windows/macOS) | Linked directly |
 
 Budgy is a **local prototype**. Everything stays on your device: there are
 no bank connections, no accounts, no cloud sync, and no payments.
 
-| Phone: dashboard | Phone: budgets | Budget alert |
+| Dashboard | Over-budget alert | Budgets |
 |---|---|---|
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Budgets](docs/screenshots/budgets.png) | ![Alert](docs/screenshots/budget-alert.png) |
+| ![Dashboard](docs/screenshots/web/dashboard.png) | ![Alert](docs/screenshots/web/alert.png) | ![Budgets](docs/screenshots/web/budgets.png) |
 
-| Add transaction | Transactions | Settings |
-|---|---|---|
-| ![Add](docs/screenshots/add-transaction.png) | ![Transactions](docs/screenshots/transactions.png) | ![Settings](docs/screenshots/settings.png) |
+| First launch | Add expense | Transactions | Settings |
+|---|---|---|---|
+| ![Setup](docs/screenshots/web/setup.png) | ![Add](docs/screenshots/web/add-expense.png) | ![Transactions](docs/screenshots/web/transactions.png) | ![Settings](docs/screenshots/web/settings.png) |
 
-Desktop window (side navigation rail, two-column dashboard):
+Desktop browser (sidebar instead of the bottom tab bar):
 
-![Desktop](docs/screenshots/desktop.png)
+![Desktop](docs/screenshots/web/desktop.png)
 
 ## Features
 
-- **First launch** asks for your starting balance.
-- **Add income or expenses** with amount, description, category, and date
-  (`YYYY-MM-DD`). Bad input is rejected with a clear message.
+- **First launch** asks for your starting balance (or continue with $0.00) and
+  explains that data stays on the device.
+- **Add income or expenses** with amount, description, category, and date.
+  Bad input is rejected with a clear message next to the field.
 - **Current balance** is always *calculated* from the starting balance and the
-  transactions. It is never saved separately, so it cannot get out of sync.
-- **Transactions screen** lists everything newest first, grouped by month,
-  with All / Income / Expenses filters and delete (with confirmation).
+  transactions. Income adds once, expenses subtract once. It is never saved
+  separately, so it cannot get out of sync.
+- **Dashboard**: balance, this month's income and expenses, total budget left,
+  budget progress (problem budgets first), recent activity, quick actions.
+- **Transactions**: full history, newest first, filter by month, category, and
+  income/expense, with totals for the filter. Delete asks for confirmation.
 - **Monthly budgets per category.** A limit repeats every month. Each category
-  has exactly one budget; editing it updates the limit instead of adding a copy.
-- **Budget progress** shows spent, remaining, a progress bar, and a status:
-  *On track*, *Near limit* (80%+), *Limit reached*, or *Over budget*. Each
-  status has an icon and words, not just a colour.
+  has exactly one budget; saving it again updates the limit.
+- **Budget progress** for any month: spent, remaining or over, a progress bar,
+  and a status: *On track*, *Near limit* (80%+), *Limit reached*, or
+  *Over budget*. Each status has an icon and words, not just a colour.
+  Only expenses count; income never increases spending.
 - **Instant alerts.** Recording an expense that reaches or passes a category
-  limit pops up a warning right away. The Budgets tab shows a red badge.
-- **Browse months** on the Budgets screen to see earlier or later months.
-- **Saves automatically** after every change and restores on relaunch.
-  Loaded data is validated. If the file is damaged, Budgy says why, keeps a
-  copy (`budgy_data.txt.damaged`), and starts fresh instead of crashing.
-- **Settings**: change the starting balance, see where data is stored, and
-  reset all data (with a clear confirmation).
+  limit shows a warning right away. No notification permission is requested.
+- **Saves automatically** and restores when reopened. Loaded data is checked;
+  damaged data is kept as a backup and never silently overwritten.
+- **Settings**: edit the starting balance and reset all data (with confirmation).
+- **Installable and offline** (web app): works offline after the first visit.
+
+## The web app (iPhone and desktop browsers)
+
+### How it connects to the C++ classes
+
+`src/web/BudgyWeb.cpp` is a small C++ bridge. Emscripten compiles it together
+with every file in `src/core/` into `web/src/wasm/budgy_core.wasm`. The React
+app calls the bridge, and the bridge calls the real classes:
+
+| Job | Done by |
+|---|---|
+| Balance, monthly income/expense totals, category spending | `BudgetManager` (C++) |
+| One budget per category, update instead of duplicate | `BudgetManager::addBudget` (C++) |
+| Budget status, alert messages | `AlertSystem` (C++) |
+| Amount, date, and text validation | `Validation`, `Transaction::isValid` (C++) |
+| Writing and checking the save file | `FileStorage` (C++) |
+| Money formatting (`$1,234.56`) | `Validation::formatCents` (C++) |
+| Sorting/filtering transaction history | `BudgyWeb.cpp` (C++) |
+| Storing the save file text in the browser | `web/src/storage.ts` (IndexedDB) |
+| Month names and date labels, screens, navigation | React/TypeScript (display only) |
+
+The web code does **no money math**. Amounts travel from C++ as whole cents
+plus formatted text.
+
+**Saving in the browser.** Browsers cannot write normal files, so:
+
+1. C++ `FileStorage::saveToFile` writes the usual `BUDGY 1` text into
+   Emscripten's in-memory file system.
+2. The bridge reads that text, and `FileStorage::loadFromFile` checks it
+   loads correctly *before* it is stored. This keeps bad data from replacing a good save.
+3. The text is stored in IndexedDB (the browser's on-device database).
+
+When the app opens, the text goes back through `FileStorage::loadFromFile`.
+If it fails the checks, nothing is loaded, a backup copy is kept, and the
+app explains what happened. The format is the same as the console app's
+`budgy_data.txt`.
+
+### Run it on your computer
+
+You need **Node.js 20+**. The compiled WebAssembly is committed, so you don't
+need Emscripten just to run the app.
+
+```bash
+cd web
+npm install
+npm run dev          # open the printed http://localhost:5173 address
+```
+
+Production build and preview (this is what gets deployed):
+
+```bash
+npm run build        # type-check + build into web/dist
+npm run preview      # open http://localhost:4173
+```
+
+### Rebuild the WebAssembly after changing C++
+
+Install Emscripten once, then rebuild whenever `src/core` or `src/web` changes:
+
+```bash
+git clone https://github.com/emscripten-core/emsdk.git
+cd emsdk && ./emsdk install 4.0.10 && ./emsdk activate 4.0.10 && source ./emsdk_env.sh
+cd ../Budgy-Your-Budget-Buddy-Major-Project/web
+npm run build:wasm   # writes web/src/wasm/budgy_core.js and budgy_core.wasm
+npm run test:engine  # tests the compiled C++ engine
+```
+
+### Tests
+
+```bash
+npm run test:engine            # 8 tests of the C++ engine running as WebAssembly
+# Browser test at iPhone 13 size (Chromium) – needs Playwright:
+npm i -D playwright && npx playwright install chromium
+npm run build && npx vite preview --port 4173 &
+npm run test:e2e               # 16 end-to-end checks incl. offline and saved-data recovery
+```
+
+### Put it online with GitHub Pages
+
+The workflow `.github/workflows/deploy-pages.yml` compiles the C++ to
+WebAssembly, builds the site, and publishes it whenever `main` changes.
+
+1. Merge this branch into `main`.
+2. On GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. Open the **Actions** tab and wait for "Deploy to GitHub Pages" to finish (or
+   run it with "Run workflow").
+4. The app is at `https://<owner>.github.io/Budgy-Your-Budget-Buddy-Major-Project/`
+   (for this repo: `https://malekb24.github.io/Budgy-Your-Budget-Buddy-Major-Project/`).
+
+### Add it to your iPhone Home Screen
+
+1. On the iPhone, open the HTTPS address above in **Safari**.
+2. Tap the **Share** button (square with an arrow), then **Add to Home Screen**.
+3. Keep the name "Budgy" and tap **Add**.
+4. Open Budgy from the Home Screen. It opens full screen, without Safari's
+   address bar, and works offline after the first load.
+
+Data is stored per browser: the Home Screen app keeps its own data, separate
+from Safari tabs. Deleting the Home Screen app deletes its data.
 
 ## Project layout
 
@@ -53,6 +162,7 @@ src/core/                 CIS 25 classes (standard C++ only, no Qt)
     AlertSystem.*           decides budget status and warning messages
     FileStorage.*           saves/loads the data file
     Validation.*            date and money checks (new)
+src/web/BudgyWeb.cpp      C++ bridge for the web app (compiled to WebAssembly)
 src/console/main.cpp      The original menu-driven console program
 src/app/                  Qt app (new)
     main.cpp                Qt entry point
@@ -63,11 +173,19 @@ qml/                      Screens (new)
     AddTransactionPage.qml, BudgetsPage.qml, SettingsPage.qml
     Theme.qml               shared colours and sizes
     components/             reusable pieces (cards, buttons, icons, ...)
+web/                      Web app / PWA (React + TypeScript + Vite)
+    src/wasm/               compiled C++ engine (budgy_core.js + .wasm)
+    src/engine.ts           typed wrapper around the C++ engine
+    src/storage.ts          IndexedDB storage of the save file
+    src/App.tsx, screens/, components/   user interface
+    scripts/                build-wasm.sh, engine and browser tests
 tests/core_tests.cpp      Checks for the core classes
+.github/workflows/        CI checks and GitHub Pages deployment
 docs/screenshots/         Screenshots used in this README
 ```
 
-The project builds **three separate programs**, each with its own `main()`:
+CMake builds **three separate native programs**, each with its own `main()`
+(the web app is built separately with npm, see above):
 
 | Target | What it is | Needs Qt? |
 |---|---|---|
@@ -132,7 +250,9 @@ classDiagram
     BudgyController *-- FileStorage
 ```
 
-## Building and running
+## Building the native programs (console and Qt)
+
+Screenshots of the Qt desktop app are in `docs/screenshots/` (the PNG files outside `web/`).
 
 You need a C++17 compiler and CMake 3.16+. For the graphical app you also
 need **Qt 6.4 or newer** with the *Qt Quick* and *Qt Quick Controls* modules.
@@ -276,6 +396,7 @@ from the repository root into `src/core/`. The console `main.cpp` moved to
 
 Not built yet, on purpose. The core already has what a projection needs:
 `calculateMonthlyIncomeCents(month)` and `calculateMonthlyExpenseCents(month)`.
+The web bridge (`BudgyWeb.cpp`) can expose it the same way.
 A future `Forecast` class in `src/core/` can average the last few months and
 project the balance forward, and `BudgyController` can expose it to a new
 screen. Projections must be labelled as **estimates based on your past
@@ -284,7 +405,11 @@ transactions**, and must never promise that you will be financially okay.
 ## Known limitations
 
 - Transactions can be added and deleted but not edited yet.
-- Built and tested on Linux desktop with Qt 6.4. Android and iOS are set up in
-  CMake but have not been built yet (they need the tools listed above).
+- The web app was tested in Chromium at iPhone 13 size and at desktop size,
+  not in Safari on a real iPhone. Please try it on your phone after deploying.
+- Each browser (and the iPhone Home Screen app) keeps its own data; there is
+  no export/import or sync between devices yet.
+- The Qt app was built and tested on Linux desktop with Qt 6.4. Its Android
+  and iOS builds are set up in CMake but have not been built.
 - Category suggestions are a fixed starter list plus any categories you type.
 - Single currency (US dollars) only.

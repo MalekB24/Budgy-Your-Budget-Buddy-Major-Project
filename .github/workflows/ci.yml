@@ -1,0 +1,49 @@
+# Checks every push and pull request:
+#  - the C++ console program and core tests build and pass (no Qt needed)
+#  - the C++ core compiles to WebAssembly and the web app builds and passes its engine tests
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cpp:
+    name: C++ console + core tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (console only)
+        run: cmake -S . -B build -DBUDGY_BUILD_GUI=OFF
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  web:
+    name: WebAssembly + web app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 4.0.10
+      - name: Compile C++ core to WebAssembly
+        run: npm run build:wasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Engine tests (C++ in WebAssembly)
+        run: npm run test:engine
+      - name: Type-check and build
+        run: npm run build
