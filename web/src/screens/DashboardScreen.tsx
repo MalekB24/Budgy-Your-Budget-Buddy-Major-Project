@@ -9,7 +9,7 @@ export function DashboardScreen({ summary, recent, onAdd, onNewBudget, goTo }: {
   recent: TransactionView[];
   onAdd: (type: 'income' | 'expense') => void;
   onNewBudget: () => void;
-  goTo: (tab: 'activity' | 'budgets') => void;
+  goTo: (tab: 'activity' | 'budgets' | 'projection') => void;
 }) {
   const alerts = summary.budgets.filter((budget) => budget.isAlert);
   const budgetsOrdered = [...alerts, ...summary.budgets.filter((budget) => !budget.isAlert)];
@@ -58,6 +58,15 @@ export function DashboardScreen({ summary, recent, onAdd, onNewBudget, goTo }: {
           </div>
         </div>
       </section>
+
+      <button className="card projection-link" onClick={() => goTo('projection')}>
+        <Icon name="trend" />
+        <span>
+          <strong>Six-month projection</strong>
+          <span className="muted small">Estimate your balance for the next six months</span>
+        </span>
+        <Icon name="right" />
+      </button>
 
       {alerts.length > 0 && (
         <button className="alert-banner" onClick={() => goTo('budgets')}>

@@ -7,7 +7,8 @@
 // The web page never calculates money itself. It calls the functions
 // below, and they use the real classes: BudgetManager for balances and
 // spending, AlertSystem for budget warnings, FileStorage for the save
-// file, and Validation for checking input.
+// file, SixMonthProjection for the six-month estimate, and Validation for
+// checking input.
 //
 // Results are returned as JSON text, which JavaScript turns into objects
 // with JSON.parse(). Money is passed as whole cents and as formatted text
@@ -20,6 +21,7 @@
 #include "Budget.h"
 #include "BudgetManager.h"
 #include "FileStorage.h"
+#include "SixMonthProjection.h"
 #include "Transaction.h"
 #include "Validation.h"
 
@@ -350,6 +352,61 @@ public:
         return "";
     }
 
+    // ----- Six-month projection (estimates only) -----
+
+    // Takes the expected monthly income and expenses the user typed, checks
+    // them, and asks SixMonthProjection for six month-end balances starting
+    // from BudgetManager::calculateCurrentBalance(). Nothing is saved.
+    // Returns JSON: {"error", "field", "isEstimate", "currentBalance",
+    // "monthlyIncome", "monthlyExpenses", "monthlyChange", "balances": [...]}
+    std::string getSixMonthProjection(const std::string& incomeText,
+                                      const std::string& expenseText) const
+    {
+        auto fieldFailure = [](const std::string& field, const std::string& message) {
+            return "{\"error\":" + jsonString(message) + ",\"field\":" + jsonString(field) +
+                   ",\"isEstimate\":true,\"balances\":[]}";
+        };
+
+        long long incomeCents = 0;
+        long long expenseCents = 0;
+        if (Validation::trim(incomeText).empty())
+        {
+            return fieldFailure("income", "Enter your expected monthly income (0 if none).");
+        }
+        if (!Validation::parseDollarsToCents(incomeText, incomeCents))
+        {
+            return fieldFailure("income",
+                "Enter income as a positive number like 2500 or 2500.50 (up to two decimal places).");
+        }
+        if (Validation::trim(expenseText).empty())
+        {
+            return fieldFailure("expenses", "Enter your expected monthly expenses (0 if none).");
+        }
+        if (!Validation::parseDollarsToCents(expenseText, expenseCents))
+        {
+            return fieldFailure("expenses",
+                "Enter expenses as a positive number like 1800 or 1800.25 (up to two decimal places).");
+        }
+
+        long long currentBalance = manager.calculateCurrentBalance();
+        SixMonthProjection projection(currentBalance, incomeCents, expenseCents);
+        std::vector<long long> balances = projection.calculateProjectedBalances();
+
+        std::ostringstream out;
+        out << "{\"error\":\"\",\"field\":\"\",\"isEstimate\":true"
+            << ",\"currentBalance\":" << jsonMoney(currentBalance)
+            << ",\"monthlyIncome\":" << jsonMoney(incomeCents)
+            << ",\"monthlyExpenses\":" << jsonMoney(expenseCents)
+            << ",\"monthlyChange\":" << jsonMoney(incomeCents - expenseCents)
+            << ",\"balances\":[";
+        for (std::size_t i = 0; i < balances.size(); ++i)
+        {
+            out << (i ? "," : "") << jsonMoney(balances[i]);
+        }
+        out << "]}";
+        return out.str();
+    }
+
     bool removeBudget(const std::string& category)
     {
         return manager.removeBudget(category);
@@ -518,6 +575,7 @@ EMSCRIPTEN_BINDINGS(budgy_core)
         .function("removeTransaction", &BudgyWebEngine::removeTransaction)
         .function("setBudget", &BudgyWebEngine::setBudget)
         .function("removeBudget", &BudgyWebEngine::removeBudget)
+        .function("getSixMonthProjection", &BudgyWebEngine::getSixMonthProjection)
         .function("reset", &BudgyWebEngine::reset)
         .function("summaryJson", &BudgyWebEngine::summaryJson)
         .function("transactionsJson", &BudgyWebEngine::transactionsJson)

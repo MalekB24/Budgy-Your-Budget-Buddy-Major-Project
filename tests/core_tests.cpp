@@ -6,6 +6,7 @@
 #include "Budget.h"
 #include "BudgetManager.h"
 #include "FileStorage.h"
+#include "SixMonthProjection.h"
 #include "Transaction.h"
 #include "Validation.h"
 
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 int failures = 0;
 
@@ -139,12 +141,47 @@ void testFileStorage()
     check(!storage.fileExists(filename), "fileExists false for missing file");
 }
 
+void testSixMonthProjection()
+{
+    // $1,000.00 now, $2,500.00 income and $2,000.00 expenses each month.
+    SixMonthProjection growing(100000, 250000, 200000);
+    std::vector<long long> balances = growing.calculateProjectedBalances();
+    check(balances.size() == 6, "projection has six months");
+    check(balances[0] == 150000, "month 1 = 1000 + 2500 - 2000");
+    check(balances[5] == 400000, "month 6 = 1000 + 6 x 500");
+
+    // Uses the real current balance from BudgetManager, as the app does.
+    BudgetManager manager(10000);
+    manager.addTransaction(Transaction(TransactionType::Income, 5000, "Pay", "Salary", "2026-12-01"));
+    manager.addTransaction(Transaction(TransactionType::Expense, 2000, "Lunch", "Food", "2026-12-02"));
+    SixMonthProjection fromManager(manager.calculateCurrentBalance(), 1000, 1500);
+    std::vector<long long> fromManagerBalances = fromManager.calculateProjectedBalances();
+    check(fromManagerBalances[0] == 12500, "starts from calculateCurrentBalance()");
+    check(fromManagerBalances[5] == 10000, "falls $5.00 per month");
+
+    // Expenses above income can take the estimate below zero.
+    SixMonthProjection shrinking(10000, 0, 3000);
+    std::vector<long long> shrinkingBalances = shrinking.calculateProjectedBalances();
+    check(shrinkingBalances[3] == -2000, "estimate can go negative");
+    check(shrinkingBalances[5] == -8000, "month 6 = 100 - 6 x 30");
+
+    // Exact cents: ten cents a month for six months is exactly 60 cents.
+    SixMonthProjection cents(0, 10, 0);
+    check(cents.calculateProjectedBalances()[5] == 60, "no rounding errors");
+
+    // Equal income and expenses keep the balance flat.
+    SixMonthProjection flat(-4050, 120000, 120000);
+    std::vector<long long> flatBalances = flat.calculateProjectedBalances();
+    check(flatBalances[0] == -4050 && flatBalances[5] == -4050, "flat when income equals expenses");
+}
+
 int main()
 {
     testValidation();
     testManager();
     testAlerts();
     testFileStorage();
+    testSixMonthProjection();
 
     if (failures == 0)
     {

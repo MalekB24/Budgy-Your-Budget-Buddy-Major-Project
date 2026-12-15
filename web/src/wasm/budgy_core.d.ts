@@ -11,6 +11,7 @@ export interface BudgyWebEngine {
   removeTransaction(index: number): boolean;
   setBudget(category: string, limit: string): string;
   removeBudget(category: string): boolean;
+  getSixMonthProjection(incomeText: string, expenseText: string): string;
   reset(): void;
   summaryJson(month: string): string;
   transactionsJson(month: string, category: string, type: string): string;

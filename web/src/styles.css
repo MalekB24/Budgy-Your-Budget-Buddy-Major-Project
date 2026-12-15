@@ -365,3 +365,16 @@ select {
   .two-col { grid-template-columns: 1fr 1fr; align-items: start; }
   .toast { bottom: 32px; left: calc(50% + 120px); }
 }
+
+/* ---------- Six-month projection ---------- */
+.projection-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 16px; }
+.projection-summary > div { display: grid; gap: 4px; min-width: 0; }
+.projection-summary strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.projection-list { list-style: none; margin: 0; padding: 4px 16px; }
+.projection-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 10px 0; }
+.projection-row + .projection-row { border-top: 1px solid var(--surface-muted); }
+.projection-month, .projection-amount { display: grid; gap: 2px; min-width: 0; }
+.projection-amount { text-align: right; }
+.projection-amount strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.projection-link { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; color: var(--ink); }
+.projection-link > span { display: grid; gap: 2px; flex: 1; min-width: 0; }

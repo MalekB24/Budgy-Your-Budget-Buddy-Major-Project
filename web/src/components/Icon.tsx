@@ -17,6 +17,7 @@ const PATHS: Record<string, string> = {
   edit: 'M16 3.5 20.5 8 8 20.5H3.5V16zM13.5 6l4.5 4.5',
   lock: 'M5 11h14v10H5zM8 11V7.5a4 4 0 0 1 8 0V11',
   filter: 'M3 5h18l-7 8v6l-4 2v-8z',
+  trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
 };
 
 export function Icon({ name, size = 22, strokeWidth = 2 }: { name: keyof typeof PATHS | string; size?: number; strokeWidth?: number }) {

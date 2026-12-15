@@ -19,6 +19,7 @@ add_library(budgy_core STATIC
     src/core/AlertSystem.h      src/core/AlertSystem.cpp
     src/core/FileStorage.h      src/core/FileStorage.cpp
     src/core/Validation.h       src/core/Validation.cpp
+    src/core/SixMonthProjection.h src/core/SixMonthProjection.cpp
 )
 target_include_directories(budgy_core PUBLIC src/core)
 

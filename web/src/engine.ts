@@ -1,8 +1,8 @@
 // engine.ts – the only file that talks to the C++ engine.
 //
-// The C++ classes (BudgetManager, AlertSystem, FileStorage, Validation) are
-// compiled to WebAssembly by scripts/build-wasm.sh. This file loads that
-// module and turns its JSON answers into typed TypeScript objects.
+// The C++ classes (BudgetManager, AlertSystem, FileStorage, Validation,
+// SixMonthProjection) are compiled to WebAssembly by scripts/build-wasm.sh.
+// This file loads that module and turns its JSON answers into typed TypeScript objects.
 // No money math happens here or anywhere else in the web app.
 import createBudgyModule, { type BudgyWebEngine } from './wasm/budgy_core.js';
 
@@ -71,6 +71,18 @@ export interface AddResult {
   alert: BudgetAlert | null;
 }
 
+/** Six month-end balances from C++ SixMonthProjection. Always estimates. */
+export interface Projection {
+  error: string;
+  field: '' | 'income' | 'expenses';
+  isEstimate: true;
+  currentBalance: Money;
+  monthlyIncome: Money;
+  monthlyExpenses: Money;
+  monthlyChange: Money;
+  balances: Money[];
+}
+
 export type TypeFilter = 'all' | 'income' | 'expense';
 
 export class Engine {
@@ -97,6 +109,9 @@ export class Engine {
   setBudget(category: string, limit: string): string { return this.core.setBudget(category, limit); }
   removeBudget(category: string): boolean { return this.core.removeBudget(category); }
   reset(): void { this.core.reset(); }
+  sixMonthProjection(income: string, expenses: string): Projection {
+    return JSON.parse(this.core.getSixMonthProjection(income, expenses)) as Projection;
+  }
 
   // Views
   summary(month: string): Summary { return JSON.parse(this.core.summaryJson(month)) as Summary; }
