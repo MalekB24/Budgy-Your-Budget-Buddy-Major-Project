@@ -129,6 +129,30 @@ await page.locator('.tabbar').getByRole('button', { name: 'Home' }).click();
 assert.equal(await balance(page), '$3,647.25');
 ok('data is restored after reload (IndexedDB)');
 
+// Six-month projection (estimates from C++ SixMonthProjection)
+await page.getByRole('button', { name: /Six-month projection/ }).click();
+await page.getByRole('heading', { name: 'Six-month projection' }).waitFor();
+await page.getByLabel('Expected monthly income').fill('abc');
+await page.getByLabel('Expected monthly expenses').fill('1800.50');
+await page.getByRole('button', { name: 'Show estimate' }).click();
+await page.getByText(/Enter income as a positive number/).waitFor();
+assert.equal(await page.locator('.projection-row').count(), 0);
+await page.getByLabel('Expected monthly income').fill('2,500');
+await page.getByRole('button', { name: 'Show estimate' }).click();
+await page.getByText('These are estimates, not guarantees', { exact: false }).waitFor();
+assert.equal(await page.locator('.projection-row').count(), 6);
+assert.match(await page.locator('.projection-row').first().innerText(), /Month 1[\s\S]*\$4,346\.75[\s\S]*Estimate/);
+assert.match(await page.locator('.projection-row').last().innerText(), /Month 6[\s\S]*\$7,844\.25/);
+await noSideScroll(page, 'projection');
+await shot(page, '08b-projection');
+await page.getByLabel('Expected monthly income').fill('0');
+await page.getByLabel('Expected monthly expenses').fill('1000');
+await page.getByRole('button', { name: 'Show estimate' }).click();
+assert.match(await page.locator('.projection-row').nth(3).innerText(), /-\$352\.75[\s\S]*below \$0/);
+await page.getByRole('button', { name: 'Home' }).first().click();
+assert.equal(await balance(page), '$3,647.25'); // projecting changes nothing
+ok('six-month projection validates input and shows six labelled estimates');
+
 // Offline
 await page.evaluate(() => navigator.serviceWorker.ready);
 await context.setOffline(true);

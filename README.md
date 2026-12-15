@@ -49,6 +49,9 @@ Desktop browser (sidebar instead of the bottom tab bar):
   limit shows a warning right away. No notification permission is requested.
 - **Saves automatically** and restores when reopened. Loaded data is checked;
   damaged data is kept as a backup and never silently overwritten.
+- **Six-month projection** (web app): enter your expected monthly income and
+  expenses and see six estimated month-end balances, starting from your
+  current balance. Results are always labelled as estimates. Nothing is saved.
 - **Settings**: edit the starting balance and reset all data (with confirmation).
 - **Installable and offline** (web app): works offline after the first visit.
 
@@ -162,6 +165,7 @@ src/core/                 CIS 25 classes (standard C++ only, no Qt)
     AlertSystem.*           decides budget status and warning messages
     FileStorage.*           saves/loads the data file
     Validation.*            date and money checks (new)
+    SixMonthProjection.*    six estimated month-end balances (new)
 src/web/BudgyWeb.cpp      C++ bridge for the web app (compiled to WebAssembly)
 src/console/main.cpp      The original menu-driven console program
 src/app/                  Qt app (new)
@@ -232,6 +236,12 @@ classDiagram
         +loadFromFile(name, manager) bool
         +getLastError() string
     }
+    class SixMonthProjection {
+        -long long currentBalanceCents
+        -long long expectedMonthlyIncomeCents
+        -long long expectedMonthlyExpenseCents
+        +calculateProjectedBalances() vector~long long~
+    }
     class BudgyController {
         <<QObject>>
         +balanceText
@@ -245,6 +255,7 @@ classDiagram
     BudgetManager "1" *-- "0..*" Budget : tracks
     AlertSystem ..> Budget : checks spending limits
     FileStorage ..> BudgetManager : saves and loads
+    SixMonthProjection ..> BudgetManager : starts from calculateCurrentBalance()
     BudgyController *-- BudgetManager
     BudgyController *-- AlertSystem
     BudgyController *-- FileStorage
@@ -392,15 +403,23 @@ from the repository root into `src/core/`. The console `main.cpp` moved to
 | `main.cpp` (console) | Prints why input or loading failed; no longer loops forever if you type letters in the menu | Uses the new return values; fixes an infinite-loop bug. |
 | *(new)* `Validation` | Date, month, and money helper functions | Shared by the core, console, and app. |
 
-## Phase 2: six-month projection (planned)
+## Six-month projection
 
-Not built yet, on purpose. The core already has what a projection needs:
-`calculateMonthlyIncomeCents(month)` and `calculateMonthlyExpenseCents(month)`.
-The web bridge (`BudgyWeb.cpp`) can expose it the same way.
-A future `Forecast` class in `src/core/` can average the last few months and
-project the balance forward, and `BudgyController` can expose it to a new
-screen. Projections must be labelled as **estimates based on your past
-transactions**, and must never promise that you will be financially okay.
+The web app's **Six-month projection** screen (from Home, or the sidebar on
+desktop) asks for your expected monthly income and expenses.
+
+1. React sends the two amounts, as typed, to `BudgyWebEngine::getSixMonthProjection()`
+   in `src/web/BudgyWeb.cpp`.
+2. That function checks them with `Validation::parseDollarsToCents` (numbers
+   only, zero or more, at most two decimal places) and gets the current
+   balance from `BudgetManager::calculateCurrentBalance()`.
+3. `SixMonthProjection::calculateProjectedBalances()` (in `src/core/`) adds one
+   month of income and subtracts one month of expenses six times, returning
+   six month-end balances in integer cents.
+4. The screen shows them as **estimates based on the amounts you entered**.
+   Month 1 is the end of next month.
+
+The projection does not change or save any data, and it is not in the Qt app.
 
 ## Known limitations
 

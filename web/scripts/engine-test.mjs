@@ -88,4 +88,41 @@ test('transaction filters and deletion', () => {
   assert.equal(summary('2026-12').balance.cents, before + 9900);
 });
 
+test('six-month projection starts from the current balance (estimates, integer cents)', () => {
+  const fresh = new M.BudgyWebEngine();
+  const project = (income, expenses) => JSON.parse(fresh.getSixMonthProjection(income, expenses));
+  assert.equal(fresh.startFresh('1000'), '');
+  assert.equal(JSON.parse(fresh.addTransaction(true, '200', 'Pay', 'Salary', '2026-12-01')).error, '');
+  assert.equal(JSON.parse(fresh.addTransaction(false, '50.25', 'Food', 'Food', '2026-12-02')).error, '');
+  const p = project('2,500', '1800.50');
+  assert.equal(p.error, '');
+  assert.equal(p.isEstimate, true);
+  assert.equal(p.currentBalance.cents, 114975);        // 1000 + 200 - 50.25
+  assert.equal(p.monthlyChange.cents, 69950);          // 2500 - 1800.50
+  assert.equal(p.balances.length, 6);
+  assert.equal(p.balances[0].cents, 114975 + 69950);
+  assert.equal(p.balances[5].cents, 114975 + 6 * 69950);
+  assert.equal(p.balances[5].text, '$5,346.75');
+  // Expenses above income: the estimate goes negative and is formatted that way.
+  const down = project('0', '300');
+  assert.equal(down.balances[3].cents, -5025);
+  assert.equal(down.balances[3].text, '-$50.25');
+  assert.equal(project('0.1', '0').balances[5].cents, 114975 + 60); // exact cents
+});
+
+test('six-month projection validates the entered amounts', () => {
+  const p = (income, expenses) => JSON.parse(engine.getSixMonthProjection(income, expenses));
+  assert.equal(p('', '100').field, 'income');
+  assert.equal(p('abc', '100').field, 'income');
+  assert.equal(p('-5', '100').field, 'income');
+  assert.equal(p('10.999', '100').field, 'income');
+  assert.equal(p('100', '').field, 'expenses');
+  assert.equal(p('100', '-1').field, 'expenses');
+  assert.equal(p('100', '1.2.3').field, 'expenses');
+  assert.equal(p('100', '12abc').balances.length, 0);
+  const before = engine.savedText();
+  assert.equal(p('100', '50').error, '');
+  assert.equal(engine.savedText(), before); // projecting never changes saved data
+});
+
 console.log(`\nAll ${passed} engine tests passed.`);

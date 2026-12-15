@@ -13,8 +13,9 @@ import { DashboardScreen } from './screens/DashboardScreen';
 import { TransactionsScreen } from './screens/TransactionsScreen';
 import { BudgetsScreen } from './screens/BudgetsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { ProjectionScreen } from './screens/ProjectionScreen';
 
-type Tab = 'home' | 'activity' | 'budgets' | 'settings';
+type Tab = 'home' | 'activity' | 'budgets' | 'settings' | 'projection';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'activity', label: 'Activity', icon: 'list' },
@@ -23,8 +24,10 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 // The current tab lives in the address (#/budgets) so the back button works.
+// The projection screen (#/projection) is opened from Home, not the tab bar.
 function tabFromHash(): Tab {
   const id = window.location.hash.replace('#/', '');
+  if (id === 'projection') return 'projection';
   return (TABS.find((tab) => tab.id === id)?.id ?? 'home') as Tab;
 }
 
@@ -261,6 +264,11 @@ export default function App() {
             {item.id === 'budgets' && summary.alertCount > 0 && <span className="badge" aria-label={`${summary.alertCount} alerts`}>{summary.alertCount}</span>}
           </button>
         ))}
+        <button className={`side-link ${tab === 'projection' ? 'on' : ''}`} onClick={() => goTo('projection')}
+          aria-current={tab === 'projection' ? 'page' : undefined}>
+          <Icon name="trend" />
+          Projection
+        </button>
       </nav>
 
       <main className="content">
@@ -281,6 +289,7 @@ export default function App() {
             onEdit={(category, limit) => setSheet({ kind: 'budget', category, limit })}
             onRemove={askRemoveBudget} />
         )}
+        {tab === 'projection' && <ProjectionScreen engine={engine} onBack={() => goTo('home')} />}
         {tab === 'settings' && <SettingsScreen summary={summary} onSaveBalance={saveStartingBalance} onReset={askReset} />}
       </main>
 
